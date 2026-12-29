@@ -42,6 +42,16 @@ Ubuntu 26.04 on x86-64 or arm64 (`ubuntu-26.04`, `ubuntu-26.04-arm`, and
 `ubuntu-latest`). Other runners fail fast. Darling nightly builds are built
 against Ubuntu 26.04's libraries, so older Ubuntu releases are not supported.
 
+## Security
+
+This action provisions the runner with elevated privileges: it installs system
+packages with `sudo`, extracts Darling into `/opt/darling` as root, and sets up
+Darling's setuid-root launcher, which runs third-party nightly binaries.
+`SHA256SUMS` comes from the same download bucket as the archives, so checksum
+verification confirms integrity rather than independent authenticity. Use this
+action only where that trust boundary is acceptable, and avoid combining it with
+untrusted code or long-lived self-hosted runners.
+
 ## Notes
 
 - Required runtime dependencies from Darling's Ubuntu 26.04 instructions are
