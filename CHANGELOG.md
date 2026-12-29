@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0](https://github.com/chawyehsu/actions/compare/v1.3.0...v1.4.0) (2026-12-29)
+
+
+### Features
+
+* **setup-darling:** add action to set up Darling ([#6](https://github.com/chawyehsu/actions/issues/6)) ([92a60f9](https://github.com/chawyehsu/actions/commit/92a60f9e45ca749d475b189f626ba6e8b520f7fb))
+
+
+### Bug Fixes
+
+* **setup-darling:** warm prefix so first exec output is clean ([9bee686](https://github.com/chawyehsu/actions/commit/9bee686f219306103e3984cd6158900bb5b89b1f))
+
 ## [1.3.0](https://github.com/chawyehsu/actions/compare/v1.2.0...v1.3.0) (2026-07-26)
 
 
