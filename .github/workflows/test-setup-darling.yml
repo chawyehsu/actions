@@ -36,6 +36,21 @@ jobs:
         id: setup
         uses: ./setup-darling
 
+      - name: Verify first exec output is clean
+        shell: bash
+        run: |
+          set -uo pipefail
+          output=$(darling exec /usr/bin/true 2>&1) && status=0 || status=$?
+          printf '%s\n' "$output"
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::darling exec failed with status ${status}." >&2
+            exit 1
+          fi
+          if grep -q 'The Darling image has changed' <<<"$output"; then
+            echo '::error::First darling exec printed the prefix update notice.' >&2
+            exit 1
+          fi
+
       - name: Verify Darling status
         run: darling status --json
 

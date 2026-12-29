@@ -35,6 +35,15 @@ if [[ "$initialize_prefix" == 'true' ]]; then
   if ! /opt/darling/bin/darling prefix detect >/dev/null 2>&1; then
     /opt/darling/bin/darling prefix create
   fi
+
+  # The first container start after `darling prefix create` mirrors the image
+  # directories and records a stamp, printing a notice. Warm the prefix up
+  # during setup so it cannot contaminate the output from `darling exec` commands.
+  if ! /opt/darling/bin/darling shell /usr/bin/true; then
+    /opt/darling/bin/darling shutdown || true
+    exit 1
+  fi
+  /opt/darling/bin/darling shutdown
 fi
 
 echo "Installed Darling ${version} (${arch})."

@@ -62,5 +62,9 @@ untrusted code or long-lived self-hosted runners.
 - Downloads are cached per build and architecture and verified against
   `SHA256SUMS` on every run, including cache hits. Old cache entries are left
   to GitHub Actions' built-in eviction policy.
+- When `initialize-prefix` is enabled, the action starts and stops the prefix
+  once so Darling finishes its initial image directory sync during setup. This
+  keeps later `darling exec` output free of the one-time
+  `The Darling image has changed` notice.
 - An existing `/opt/darling` installation is stopped and removed before the
   requested build is extracted. Your Darling prefix is kept.
