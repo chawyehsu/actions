@@ -1,0 +1,96 @@
+name: Test Setup Darling
+
+on:
+  pull_request:
+    paths:
+      - setup-darling/**
+      - .github/workflows/test-setup-darling.yml
+  push:
+    branches:
+      - main
+    paths:
+      - setup-darling/**
+      - .github/workflows/test-setup-darling.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-26.04
+          - ubuntu-26.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Darling
+        id: setup
+        uses: ./setup-darling
+
+      - name: Verify Darling status
+        run: darling status --json
+
+      - name: Run guest command
+        run: darling shell /usr/bin/sw_vers
+
+      - name: Show resolved version
+        run: echo "Darling ${{ steps.setup.outputs.version }}"
+
+  explicit-inputs:
+    name: Explicit inputs and reinstall (ubuntu-26.04-arm)
+    runs-on: ubuntu-26.04-arm
+    needs: smoke
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Darling (latest)
+        id: latest
+        uses: ./setup-darling
+
+      - name: Setup Darling (pinned, skip prefix initialization)
+        id: pinned
+        uses: ./setup-darling
+        with:
+          version: ${{ steps.latest.outputs.version }}
+          initialize-prefix: false
+
+      - name: Verify pinned version and reinstall
+        env:
+          LATEST_VERSION: ${{ steps.latest.outputs.version }}
+          PINNED_VERSION: ${{ steps.pinned.outputs.version }}
+        run: |
+          test "${PINNED_VERSION}" = "${LATEST_VERSION}"
+          darling status --json
+          darling shell /usr/bin/sw_vers
+
+  unsupported-runner:
+    name: Unsupported runner (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Expect setup-darling to fail
+        id: setup
+        continue-on-error: true
+        uses: ./setup-darling
+
+      - name: Assert failure
+        if: steps.setup.outcome != 'failure'
+        run: |
+          echo "::error::setup-darling should have failed on ubuntu-24.04."
+          exit 1

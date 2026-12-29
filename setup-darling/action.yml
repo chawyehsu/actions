@@ -1,0 +1,75 @@
+name: Setup Darling
+description: Install a Darling nightly build on Ubuntu 26.04 runners
+author: Chawye Hsu
+branding:
+  icon: download
+  color: blue
+
+inputs:
+  version:
+    description: Darling nightly version (latest, YYYYMMDD, or darling-YYYYMMDD-<commit>)
+    required: false
+    default: latest
+  cache:
+    description: Cache downloaded Darling archives
+    required: false
+    default: "true"
+  initialize-prefix:
+    description: Initialize the Darling prefix after installation
+    required: false
+    default: "true"
+
+outputs:
+  version:
+    description: Resolved full Darling build identifier
+    value: ${{ steps.resolve.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Darling build
+      id: resolve
+      shell: bash
+      env:
+        DARLING_VERSION: ${{ inputs.version }}
+      run: bash "${{ github.action_path }}/scripts/resolve.sh"
+
+    - name: Prepare download directory
+      shell: bash
+      run: |
+        rm -rf "${{ runner.temp }}/darling-downloads"
+        mkdir -p "${{ runner.temp }}/darling-downloads"
+
+    - name: Restore cached downloads
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/darling-downloads
+        key: darling-nightly-v1-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.arch }}
+
+    - name: Download and verify archives
+      id: fetch
+      shell: bash
+      env:
+        DARLING_VERSION: ${{ steps.resolve.outputs.version }}
+        DARLING_ARCH: ${{ steps.resolve.outputs.arch }}
+        DARLING_BASE_URL: ${{ steps.resolve.outputs.base-url }}
+        DARLING_DOWNLOAD_DIR: ${{ runner.temp }}/darling-downloads
+      run: bash "${{ github.action_path }}/scripts/fetch.sh"
+
+    - name: Save cached downloads
+      if: inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && steps.fetch.outputs.verified == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/darling-downloads
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Install Darling
+      shell: bash
+      env:
+        DARLING_VERSION: ${{ steps.resolve.outputs.version }}
+        DARLING_ARCH: ${{ steps.resolve.outputs.arch }}
+        DARLING_DOWNLOAD_DIR: ${{ runner.temp }}/darling-downloads
+        DARLING_INITIALIZE_PREFIX: ${{ inputs.initialize-prefix }}
+      run: bash "${{ github.action_path }}/scripts/install.sh"
