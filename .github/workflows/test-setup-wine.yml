@@ -1,0 +1,154 @@
+name: Test Setup Wine
+
+on:
+  pull_request:
+    paths:
+      - setup-wine/**
+      - .github/workflows/test-setup-wine.yml
+  push:
+    branches:
+      - main
+    paths:
+      - setup-wine/**
+      - .github/workflows/test-setup-wine.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Wine
+        id: setup
+        uses: ./setup-wine
+
+      - name: Verify first Wine command works
+        shell: bash
+        run: |
+          set -uo pipefail
+          output=$(wine cmd /c echo WIN32_OK 2>&1) && status=0 || status=$?
+          printf '%s\n' "$output"
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::wine command failed with status ${status}." >&2
+            exit 1
+          fi
+          if grep -q 'created the configuration directory' <<<"$output"; then
+            echo '::error::First wine command printed the prefix creation notice.' >&2
+            exit 1
+          fi
+          if ! tr -d '\r' <<<"$output" | grep -qx 'WIN32_OK'; then
+            echo '::error::Wine did not print WIN32_OK.' >&2
+            exit 1
+          fi
+
+      - name: Verify Wine version
+        run: wine --version
+
+      - name: Show resolved version
+        run: echo "Wine ${{ steps.setup.outputs.version }}"
+
+  explicit-inputs:
+    name: Explicit inputs and reinstall (ubuntu-26.04)
+    runs-on: ubuntu-26.04
+    needs: smoke
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Wine (stable)
+        id: latest
+        uses: ./setup-wine
+
+      - name: Setup Wine (pinned, skip prefix initialization)
+        id: pinned
+        uses: ./setup-wine
+        with:
+          version: ${{ steps.latest.outputs.version }}
+          initialize-prefix: false
+
+      - name: Verify pinned version and reinstall
+        env:
+          LATEST_VERSION: ${{ steps.latest.outputs.version }}
+          PINNED_VERSION: ${{ steps.pinned.outputs.version }}
+        run: |
+          test "${PINNED_VERSION}" = "${LATEST_VERSION}"
+          wine --version
+          wine cmd /c echo WIN32_OK | tr -d '\r' | grep -qx WIN32_OK
+
+  devel-channel:
+    name: Devel channel (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    needs: smoke
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Wine (devel)
+        id: setup
+        uses: ./setup-wine
+        with:
+          version: devel
+
+      - name: Verify devel Wine
+        run: |
+          wine --version
+          wine cmd /c echo WIN32_OK | tr -d '\r' | grep -qx WIN32_OK
+          echo "Wine ${{ steps.setup.outputs.version }}"
+
+      - name: Setup Wine (older pinned devel, downgrade)
+        id: older
+        uses: ./setup-wine
+        with:
+          version: devel@12.0~rc2~noble-1
+
+      - name: Verify downgraded devel Wine
+        env:
+          OLDER_VERSION: ${{ steps.older.outputs.version }}
+        run: |
+          test "${OLDER_VERSION}" = "devel@12.0~rc2~noble-1"
+          test "$(wine --version)" = "wine-12.0-rc2"
+          wine cmd /c echo WIN32_OK | tr -d '\r' | grep -qx WIN32_OK
+
+  unsupported-runner:
+    name: Unsupported runner (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-22.04
+          - ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Expect setup-wine to fail
+        id: setup
+        continue-on-error: true
+        uses: ./setup-wine
+
+      - name: Assert failure
+        if: steps.setup.outcome != 'failure'
+        run: |
+          echo "::error::setup-wine should have failed on ${{ matrix.runner }}."
+          exit 1

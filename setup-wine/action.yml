@@ -1,0 +1,73 @@
+name: Setup Wine
+description: Install Wine on Ubuntu x86-64 runners to run Windows software on Linux
+author: Chawye Hsu
+branding:
+  icon: download
+  color: blue
+
+inputs:
+  version:
+    description: WineHQ channel (stable, devel, staging, latest) or exact version
+    required: false
+    default: stable
+  cache:
+    description: Cache downloaded WineHQ packages
+    required: false
+    default: "true"
+  initialize-prefix:
+    description: Initialize the Wine prefix after installation
+    required: false
+    default: "true"
+
+outputs:
+  version:
+    description: Resolved WineHQ channel and package version
+    value: ${{ steps.resolve.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Wine version
+      id: resolve
+      shell: bash
+      env:
+        WINE_VERSION: ${{ inputs.version }}
+        WINE_MANIFEST: ${{ runner.temp }}/setup-wine.json
+      run: bash "${{ github.action_path }}/scripts/resolve.sh"
+
+    - name: Prepare download directory
+      shell: bash
+      run: |
+        rm -rf "${{ runner.temp }}/wine-downloads"
+        mkdir -p "${{ runner.temp }}/wine-downloads"
+
+    - name: Restore cached downloads
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/wine-downloads
+        key: setup-wine-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.distro }}-${{ steps.resolve.outputs.arch }}
+
+    - name: Download and verify packages
+      id: fetch
+      shell: bash
+      env:
+        WINE_MANIFEST: ${{ runner.temp }}/setup-wine.json
+        WINE_DOWNLOAD_DIR: ${{ runner.temp }}/wine-downloads
+      run: bash "${{ github.action_path }}/scripts/fetch.sh"
+
+    - name: Save cached downloads
+      if: inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' && steps.fetch.outputs.verified == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/wine-downloads
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Install Wine
+      shell: bash
+      env:
+        WINE_MANIFEST: ${{ runner.temp }}/setup-wine.json
+        WINE_DOWNLOAD_DIR: ${{ runner.temp }}/wine-downloads
+        WINE_INITIALIZE_PREFIX: ${{ inputs.initialize-prefix }}
+      run: bash "${{ github.action_path }}/scripts/install.sh"
